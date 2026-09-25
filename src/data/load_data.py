@@ -4,8 +4,19 @@ from typing import Union
 import pandas as pd
 
 
+def project_root() -> Path:
+    """Return the repository root independently of the current working directory."""
+    return Path(__file__).resolve().parents[2]
+
+
+def project_path(path: Union[str, Path]) -> Path:
+    """Resolve a project-relative path while preserving absolute paths."""
+    candidate = Path(path)
+    return candidate if candidate.is_absolute() else project_root() / candidate
+
+
 def load_dataset(path: Union[str, Path]) -> pd.DataFrame:
-    path = Path(path)
+    path = project_path(path)
     if not path.exists():
         raise FileNotFoundError(f"Dataset not found: {path}")
     if path.suffix.lower() != ".csv":

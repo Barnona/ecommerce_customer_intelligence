@@ -9,7 +9,7 @@ from sklearn.metrics import silhouette_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from src.data.load_data import load_dataset
+from src.data.load_data import load_dataset, project_path
 
 SEGMENT_FEATURES = [
     "total_purchases", "avg_order_value_usd", "days_since_last_purchase",
@@ -63,7 +63,7 @@ def segment_customers(
 if __name__ == "__main__":
     result = segment_customers(
         load_dataset("data/raw/E-commerce_Customer_Segmentation_2026.csv"),
-        model_path="models/customer_segmentation.joblib",
+        model_path=project_path("models/customer_segmentation.joblib"),
     )
     print({"silhouette_score": result["silhouette_score"],
            "cluster_sizes": result["labels"].value_counts().sort_index().to_dict()})

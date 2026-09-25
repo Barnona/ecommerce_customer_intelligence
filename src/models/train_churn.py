@@ -16,7 +16,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from src.evaluation.evaluate_classification import evaluate_classifier
 from src.features.build_features import get_model_features
-from src.data.load_data import load_dataset
+from src.data.load_data import load_dataset, project_path
 
 
 def make_churn_target(data: pd.DataFrame, target: str = "churn_risk_category") -> pd.Series:
@@ -86,6 +86,6 @@ def train_churn_model(
 if __name__ == "__main__":
     result = train_churn_model(
         load_dataset("data/raw/E-commerce_Customer_Segmentation_2026.csv"),
-        "models/churn_model.joblib",
+        project_path("models/churn_model.joblib"),
     )
     print({"best_model": result["best_model"], "roc_auc": result["roc_auc"]})

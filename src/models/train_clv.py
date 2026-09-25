@@ -15,7 +15,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from src.features.build_features import get_model_features
-from src.data.load_data import load_dataset
+from src.data.load_data import load_dataset, project_path
 
 
 def _preprocessor(X: pd.DataFrame) -> ColumnTransformer:
@@ -77,6 +77,6 @@ def train_clv_model(
 if __name__ == "__main__":
     result = train_clv_model(
         load_dataset("data/raw/E-commerce_Customer_Segmentation_2026.csv"),
-        "models/clv_model.joblib",
+        project_path("models/clv_model.joblib"),
     )
     print({"best_model": result["best_model"], "metrics": result["metrics"][result["best_model"]]})

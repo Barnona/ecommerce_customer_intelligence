@@ -14,9 +14,11 @@ AI/ML project for customer segmentation, churn-risk prediction, and customer val
 
 ## Run the training pipelines
 
-From the project root:
+These commands work even when Python is installed on another drive. Run them
+from the project root, or use the absolute project path:
 
 ```powershell
+Set-Location D:\ecommerce_customer_intelligence
 python -m src.models.segment_customers
 python -m src.models.train_churn
 python -m src.models.train_clv

@@ -11,3 +11,4 @@ xgboost
 shap
 streamlit
 pyyaml
+pytest

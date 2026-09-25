@@ -1,0 +1,10 @@
+project:
+  name: ecommerce_customer_intelligence
+  random_state: 42
+data:
+  raw_path: data/raw/E-commerce_Customer_Segmentation_2026.csv
+  processed_path: data/processed/cleaned_customers.csv
+models:
+  segmentation_path: models/customer_segmentation.joblib
+  churn_path: models/churn_model.joblib
+  clv_path: models/clv_model.joblib

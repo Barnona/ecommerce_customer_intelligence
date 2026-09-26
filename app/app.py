@@ -42,7 +42,7 @@ def score_customers(data, models):
     scored["predicted_high_risk_probability"] = risk_probs[:, high_indices].sum(axis=1) if high_indices else 0.0
 
     spending_X = get_spending_features(scored)
-    scored["predicted_spending_usd"] = models["Spending"].predict(spending_X).clip(lower=0)
+    scored["predicted_spending_usd"] = pd.Series(models["Spending"].predict(spending_X), index=scored.index).clip(lower=0)
 
     value_X = get_value_category_features(scored)
     scored["predicted_value_category"] = models["Value"].predict(value_X)

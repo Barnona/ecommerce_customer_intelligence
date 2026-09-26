@@ -1,4 +1,4 @@
-"""Streamlit dashboard for predictive customer intelligence."""
+"""Streamlit dashboard for customer intelligence and behavioural analytics."""
 from pathlib import Path
 import sys
 import joblib
@@ -42,7 +42,7 @@ def score_customers(data, models):
     scored["predicted_high_risk_probability"] = risk_probs[:, high_indices].sum(axis=1) if high_indices else 0.0
 
     spending_X = get_spending_features(scored)
-    scored["predicted_spending_usd"] = models["Spending"].predict(spending_X).clip(min=0)
+    scored["predicted_spending_usd"] = models["Spending"].predict(spending_X).clip(lower=0)
 
     value_X = get_value_category_features(scored)
     scored["predicted_value_category"] = models["Value"].predict(value_X)
@@ -63,7 +63,7 @@ def render_overview(data):
     cols[3].metric("High-risk probability >= 50%", f"{(data['predicted_high_risk_probability'] >= .5).sum():,}")
 
 def render_segments(data):
-    st.subheader("Predicted customer segments")
+    st.subheader("Exploratory customer segments")
     st.bar_chart(data["predicted_segment"].value_counts().sort_index())
     cols = ["predicted_segment", "total_purchases", "avg_order_value_usd", "days_since_last_purchase", "satisfaction_score", "predicted_spending_usd"]
     st.dataframe(data[cols].groupby("predicted_segment").mean().round(2), width="stretch")
@@ -78,7 +78,7 @@ def render_risk(data):
     st.dataframe(high[["customer_id", "predicted_risk_category", "predicted_high_risk_probability", "days_since_last_purchase", "satisfaction_score"]].head(100), width="stretch")
 
 def render_spending(data):
-    st.subheader("Customer spending prediction")
+    st.subheader("Customer spending estimation")
     cols = st.columns(3)
     cols[0].metric("Actual average spend", f"${data['total_spent_usd'].mean():,.2f}")
     cols[1].metric("Predicted average spend", f"${data['predicted_spending_usd'].mean():,.2f}")
@@ -86,7 +86,7 @@ def render_spending(data):
     st.scatter_chart(data[["total_spent_usd", "predicted_spending_usd"]])
 
 def render_value(data):
-    st.subheader("Predicted customer value category")
+    st.subheader("Customer value-category classification")
     st.bar_chart(data["predicted_value_category"].value_counts())
     st.metric("Average prediction confidence", f"{data['value_prediction_confidence'].mean():.1%}")
     st.dataframe(data[["customer_id", "customer_value_category", "predicted_value_category", "value_prediction_confidence"]].head(100), width="stretch")

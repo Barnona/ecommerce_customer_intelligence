@@ -1,8 +1,6 @@
-"""Streamlit dashboard for the trained customer intelligence models."""
-
+"""Streamlit dashboard for predictive customer intelligence."""
 from pathlib import Path
 import sys
-
 import joblib
 import pandas as pd
 import streamlit as st
@@ -12,185 +10,129 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.data.load_data import load_dataset, project_path
-from src.features.build_features import get_model_features
+from src.features.build_features import get_risk_features, get_spending_features, get_value_category_features
 
 DATA_PATH = project_path("data/raw/E-commerce_Customer_Segmentation_2026.csv")
 MODEL_PATHS = {
     "Segmentation": project_path("models/customer_segmentation.joblib"),
-    "Churn": project_path("models/churn_model.joblib"),
-    "CLV": project_path("models/clv_model.joblib"),
+    "Risk": project_path("models/risk_model.joblib"),
+    "Spending": project_path("models/spending_model.joblib"),
+    "Value": project_path("models/value_category_model.joblib"),
 }
 
-
 @st.cache_data
-def load_customer_data() -> pd.DataFrame:
+def load_customer_data():
     return load_dataset(DATA_PATH)
 
-
 @st.cache_resource
-def load_models() -> dict:
-    missing = [str(path) for path in MODEL_PATHS.values() if not path.exists()]
+def load_models():
+    missing = [str(p) for p in MODEL_PATHS.values() if not p.exists()]
     if missing:
-        raise FileNotFoundError(
-            "Missing trained model files. Generate these files first:\n"
-            + "\n".join(missing)
-        )
+        raise FileNotFoundError("Missing trained model files. Run the four training commands first:\n" + "\n".join(missing))
     return {name: joblib.load(path) for name, path in MODEL_PATHS.items()}
 
-
-def score_customers(data: pd.DataFrame, models: dict) -> pd.DataFrame:
-    """Return the source data with predictions from all three artifacts."""
+def score_customers(data, models):
     scored = data.copy()
-    churn_features = get_model_features(scored, "churn_risk_category")
-    churn_model = models["Churn"]
-    scored["predicted_churn_probability"] = churn_model.predict_proba(churn_features)[:, 1]
-    scored["predicted_churn_risk"] = pd.cut(
-        scored["predicted_churn_probability"],
-        bins=[-0.01, 0.25, 0.50, 0.75, 1.0],
-        labels=["Low", "Moderate", "High", "Very High"],
-    )
+    risk_model = models["Risk"]
+    risk_X = get_risk_features(scored)
+    scored["predicted_risk_category"] = risk_model.predict(risk_X)
+    risk_probs = risk_model.predict_proba(risk_X)
+    risk_classes = list(risk_model.classes_)
+    high_indices = [i for i, c in enumerate(risk_classes) if c in {"High", "Very High"}]
+    scored["predicted_high_risk_probability"] = risk_probs[:, high_indices].sum(axis=1) if high_indices else 0.0
 
-    clv_features = get_model_features(scored, "customer_lifetime_value_usd")
-    scored["predicted_clv_usd"] = models["CLV"].predict(clv_features).clip(min=0)
+    spending_X = get_spending_features(scored)
+    scored["predicted_spending_usd"] = models["Spending"].predict(spending_X).clip(min=0)
+
+    value_X = get_value_category_features(scored)
+    scored["predicted_value_category"] = models["Value"].predict(value_X)
+    value_probs = models["Value"].predict_proba(value_X)
+    scored["value_prediction_confidence"] = value_probs.max(axis=1)
 
     segmentation = models["Segmentation"]
-    segment_input = scored[segmentation["feature_columns"]].apply(pd.to_numeric, errors="coerce")
-    transformed = segmentation["transformer"].transform(segment_input)
-    scored["predicted_segment"] = segmentation["model"].predict(transformed)
+    seg_input = scored[segmentation["feature_columns"]].apply(pd.to_numeric, errors="coerce")
+    scored["predicted_segment"] = segmentation["model"].predict(segmentation["transformer"].transform(seg_input))
     return scored
 
-
-def render_overview(data: pd.DataFrame) -> None:
+def render_overview(data):
     st.subheader("Customer overview")
-    columns = st.columns(4)
-    columns[0].metric("Customers", f"{len(data):,}")
-    columns[1].metric("Total spend", f"${data['total_spent_usd'].sum():,.0f}")
-    columns[2].metric("Average CLV", f"${data['customer_lifetime_value_usd'].mean():,.0f}")
-    columns[3].metric("Average satisfaction", f"{data['satisfaction_score'].mean():.2f}/5")
+    cols = st.columns(4)
+    cols[0].metric("Customers", f"${{len(data):,}}")
+    cols[1].metric("Actual total spend", f"${{data['total_spent_usd'].sum():,.0f}}")
+    cols[2].metric("Predicted spend", f"${{data['predicted_spending_usd'].sum():,.0f}}")
+    cols[3].metric("High-risk probability >= 50%", f"${{(data['predicted_high_risk_probability'] >= .5).sum():,}}")
 
-    left, right = st.columns(2)
-    with left:
-        st.caption("Existing churn-risk category")
-        st.bar_chart(data["churn_risk_category"].value_counts())
-    with right:
-        st.caption("Customer value category")
-        st.bar_chart(data["customer_value_category"].value_counts())
-
-
-def render_segments(scored: pd.DataFrame) -> None:
+def render_segments(data):
     st.subheader("Predicted customer segments")
-    counts = scored["predicted_segment"].value_counts().sort_index()
-    st.bar_chart(counts)
-    profile_columns = [
-        "predicted_segment", "total_purchases", "avg_order_value_usd",
-        "days_since_last_purchase", "customer_lifetime_value_usd",
-        "satisfaction_score", "predicted_churn_probability",
-    ]
-    st.dataframe(
-        scored[profile_columns].groupby("predicted_segment").mean().round(2),
-        use_container_width=True,
-    )
+    st.bar_chart(data["predicted_segment"].value_counts().sort_index())
+    cols = ["predicted_segment", "total_purchases", "avg_order_value_usd", "days_since_last_purchase", "satisfaction_score", "predicted_spending_usd"]
+    st.dataframe(data[cols].groupby("predicted_segment").mean().round(2), use_container_width=True)
 
+def render_risk(data):
+    st.subheader("Predicted behavioural risk category")
+    st.caption("This predicts the dataset's engineered risk category; it is not future churn prediction.")
+    st.bar_chart(data["predicted_risk_category"].value_counts())
+    threshold = st.slider("High-risk probability threshold", 0.0, 1.0, 0.5, 0.05)
+    high = data[data["predicted_high_risk_probability"] >= threshold].sort_values("predicted_high_risk_probability", ascending=False)
+    st.metric("Customers above threshold", f"${{len(high):,}}")
+    st.dataframe(high[["customer_id", "predicted_risk_category", "predicted_high_risk_probability", "days_since_last_purchase", "satisfaction_score"]].head(100), use_container_width=True)
 
-def render_risk(scored: pd.DataFrame) -> None:
-    st.subheader("Churn-risk alerts")
-    threshold = st.slider("Alert threshold", 0.0, 1.0, 0.75, 0.05)
-    high_risk = scored[scored["predicted_churn_probability"] >= threshold].sort_values(
-        "predicted_churn_probability", ascending=False
-    )
-    st.metric("Customers above threshold", f"{len(high_risk):,}")
-    display_columns = [
-        "customer_id", "predicted_churn_probability", "predicted_churn_risk",
-        "days_since_last_purchase", "total_purchases", "customer_lifetime_value_usd",
-        "satisfaction_score",
-    ]
-    st.dataframe(high_risk[display_columns].head(100), use_container_width=True)
+def render_spending(data):
+    st.subheader("Customer spending prediction")
+    cols = st.columns(3)
+    cols[0].metric("Actual average spend", f"${{data['total_spent_usd'].mean():,.2f}}")
+    cols[1].metric("Predicted average spend", f"${{data['predicted_spending_usd'].mean():,.2f}}")
+    cols[2].metric("Mean absolute error", f"${{(data['predicted_spending_usd'] - data['total_spent_usd']).abs().mean():,.2f}}")
+    st.scatter_chart(data[["total_spent_usd", "predicted_spending_usd"]])
 
+def render_value(data):
+    st.subheader("Predicted customer value category")
+    st.bar_chart(data["predicted_value_category"].value_counts())
+    st.metric("Average prediction confidence", f"${{data['value_prediction_confidence'].mean():.1%}}")
+    st.dataframe(data[["customer_id", "customer_value_category", "predicted_value_category", "value_prediction_confidence"]].head(100), use_container_width=True)
 
-def render_clv(scored: pd.DataFrame) -> None:
-    st.subheader("Predicted customer lifetime value")
-    columns = st.columns(3)
-    columns[0].metric("Predicted total CLV", f"${scored['predicted_clv_usd'].sum():,.0f}")
-    columns[1].metric("Predicted average CLV", f"${scored['predicted_clv_usd'].mean():,.0f}")
-    columns[2].metric("Top 10% average", f"${scored['predicted_clv_usd'].quantile(.9):,.0f}")
-    clv_values = scored["predicted_clv_usd"].dropna()
-    if clv_values.empty:
-        st.info("No CLV predictions are available for the selected customers.")
-        return
-    bucket_count = min(10, clv_values.nunique())
-    if bucket_count < 2:
-        st.info("At least two distinct CLV values are required to show the distribution.")
-        return
-    clv_distribution = (
-        scored.assign(
-            clv_bucket=pd.qcut(
-                scored["predicted_clv_usd"],
-                bucket_count,
-                duplicates="drop",
-            ).astype("string")
-        )
-        .dropna(subset=["clv_bucket"])
-        .groupby("clv_bucket", observed=True)["predicted_clv_usd"]
-        .mean()
-        .rename("average_predicted_clv_usd")
-        .to_frame()
-    )
-    st.bar_chart(clv_distribution)
-
-
-def render_lookup(scored: pd.DataFrame) -> None:
+def render_lookup(data):
     st.subheader("Customer lookup")
-    customer_id = st.selectbox("Customer ID", scored["customer_id"].tolist())
-    customer = scored.loc[scored["customer_id"].eq(customer_id)].iloc[0]
-    columns = st.columns(3)
-    columns[0].metric("Predicted churn probability", f"{customer['predicted_churn_probability']:.1%}")
-    columns[1].metric("Predicted CLV", f"${customer['predicted_clv_usd']:,.2f}")
-    columns[2].metric("Predicted segment", str(customer["predicted_segment"]))
+    customer_id = st.selectbox("Customer ID", data["customer_id"].tolist())
+    customer = data.loc[data["customer_id"].eq(customer_id)].iloc[0]
+    cols = st.columns(4)
+    cols[0].metric("Predicted spending", f"${{customer['predicted_spending_usd']:,.2f}}")
+    cols[1].metric("Predicted value", str(customer["predicted_value_category"]))
+    cols[2].metric("Risk category", str(customer["predicted_risk_category"]))
+    cols[3].metric("Segment", str(customer["predicted_segment"]))
     st.dataframe(customer.to_frame("value"), use_container_width=True)
 
-
-def main() -> None:
+def main():
     st.set_page_config(page_title="E-Commerce Customer Intelligence", layout="wide")
     st.title("E-Commerce Customer Intelligence")
-    st.caption("Segmentation, churn-risk prediction, and customer lifetime value")
+    st.caption("Segmentation, spending prediction, value-category prediction, and behavioural risk modelling")
     try:
         data = load_customer_data()
         models = load_models()
         scored = score_customers(data, models)
     except (FileNotFoundError, ValueError, KeyError) as error:
         st.error(str(error))
-        st.info("Run the three training commands from the project root, then refresh this page.")
         st.stop()
-
     with st.sidebar:
         st.header("Filters")
-        countries = st.multiselect(
-            "Country", sorted(data["country"].dropna().unique()), default=[]
-        )
+        countries = st.multiselect("Country", sorted(data["country"].dropna().unique()), default=[])
         if countries:
             scored = scored[scored["country"].isin(countries)]
-        st.download_button(
-            "Download scored customers",
-            scored.to_csv(index=False).encode("utf-8"),
-            "scored_customers.csv",
-            "text/csv",
-        )
-
+        st.download_button("Download scored customers", scored.to_csv(index=False).encode("utf-8"), "scored_customers.csv", "text/csv")
     render_overview(scored)
-    overview, segments, risk, clv, lookup = st.tabs(
-        ["Overview", "Segments", "Churn risk", "CLV", "Customer lookup"]
-    )
+    overview, segments, risk, spending, value, lookup = st.tabs(["Overview", "Segments", "Risk", "Spending", "Value", "Customer lookup"])
     with overview:
         st.dataframe(scored.head(100), use_container_width=True)
     with segments:
         render_segments(scored)
     with risk:
         render_risk(scored)
-    with clv:
-        render_clv(scored)
+    with spending:
+        render_spending(scored)
+    with value:
+        render_value(scored)
     with lookup:
         render_lookup(scored)
-
 
 if __name__ == "__main__":
     main()

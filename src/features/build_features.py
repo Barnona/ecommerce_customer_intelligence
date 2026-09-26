@@ -1,6 +1,5 @@
 import pandas as pd
 
-
 DERIVED_COLUMNS = {
     "customer_segment", "segment_category", "age_group", "satisfaction_level",
     "loyalty_tier", "customer_value_category", "activity_status", "health_status",
@@ -10,15 +9,38 @@ DERIVED_COLUMNS = {
     "churn_risk_score", "customer_health_score",
 }
 
+SPENDING_TARGET = "total_spent_usd"
+VALUE_TARGET = "customer_value_category"
+RISK_TARGET = "churn_risk_category"
+
+SPENDING_LEAKAGE_COLUMNS = {
+    SPENDING_TARGET, "total_purchases", "avg_order_value_usd",
+    "customer_lifetime_value_usd", "customer_profitability_usd",
+    "customer_value_category", "customer_acquisition_cost_usd",
+    "monetary_score", "rfm_score", "rfm_category", "clv_category",
+    "profitability_category", "customer_segment", "segment_category",
+}
+
+VALUE_LEAKAGE_COLUMNS = {
+    VALUE_TARGET, "total_spent_usd", "total_purchases", "avg_order_value_usd",
+    "customer_lifetime_value_usd", "customer_profitability_usd",
+    "customer_acquisition_cost_usd", "monetary_score", "rfm_score",
+    "rfm_category", "clv_category", "profitability_category",
+    "customer_segment", "segment_category",
+}
+
+RISK_LEAKAGE_COLUMNS = {
+    RISK_TARGET, "churn_risk_score", "customer_health_score",
+    "activity_status", "health_status", "segment_category",
+    "customer_segment", "customer_value_category", "customer_lifetime_value_usd",
+    "customer_profitability_usd", "profitability_category", "clv_category",
+    "rfm_score", "rfm_category", "monetary_score", "frequency_score",
+    "recency_score",
+}
+
 
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Add stable, non-target features while retaining the original columns."""
     data = df.copy()
-    if {"total_spent_usd", "total_purchases"}.issubset(data.columns):
-        purchases = data["total_purchases"].replace(0, pd.NA)
-        data["calculated_avg_order_value_usd"] = (
-            data["total_spent_usd"] / purchases
-        ).fillna(0)
     if {"return_count", "total_purchases"}.issubset(data.columns):
         purchases = data["total_purchases"].replace(0, pd.NA)
         data["return_rate"] = (data["return_count"] / purchases).fillna(0)
@@ -32,38 +54,27 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     return data
 
 
-def model_features(
-    df: pd.DataFrame,
-    target: str,
-    extra_excluded: set[str] | None = None,
-) -> pd.DataFrame:
-    """Return predictors with identifiers, target, and known derived labels removed."""
+def model_features(df: pd.DataFrame, target: str, extra_excluded=None) -> pd.DataFrame:
     excluded = {"customer_id", target, *DERIVED_COLUMNS}
     if extra_excluded:
         excluded.update(extra_excluded)
-    return df.drop(columns=[column for column in excluded if column in df], errors="ignore")
+    return df.drop(columns=[c for c in excluded if c in df.columns], errors="ignore")
 
 
-CHURN_LEAKAGE_COLUMNS = {
-    "churn_risk_score", "churn_risk_category", "activity_status",
-    "health_status", "customer_health_score",
-}
-
-CLV_LEAKAGE_COLUMNS = {
-    "customer_lifetime_value_usd", "clv_category", "customer_value_category",
-    "customer_profitability_usd", "profitability_category",
-}
+def get_spending_features(df: pd.DataFrame) -> pd.DataFrame:
+    return model_features(df, SPENDING_TARGET, SPENDING_LEAKAGE_COLUMNS)
 
 
-def get_model_features(
-    df: pd.DataFrame,
-    target: str,
-    extra_excluded: set[str] | None = None,
-) -> pd.DataFrame:
-    """Build features and remove identifiers, labels, and target-specific leakage."""
-    excluded = set(extra_excluded or set())
-    if target in {"churn_risk_category", "churn"}:
-        excluded.update(CHURN_LEAKAGE_COLUMNS)
-    if target == "customer_lifetime_value_usd":
-        excluded.update(CLV_LEAKAGE_COLUMNS)
-    return model_features(build_features(df), target, excluded)
+def get_value_category_features(df: pd.DataFrame) -> pd.DataFrame:
+    return model_features(df, VALUE_TARGET, VALUE_LEAKAGE_COLUMNS)
+
+
+def get_risk_features(df: pd.DataFrame) -> pd.DataFrame:
+    return model_features(df, RISK_TARGET, RISK_LEAKAGE_COLUMNS)
+
+
+def get_segmentation_features(df: pd.DataFrame, feature_columns) -> pd.DataFrame:
+    missing = [c for c in feature_columns if c not in df.columns]
+    if missing:
+        raise ValueError(f"Missing segmentation columns: {missing}")
+    return df[feature_columns].copy()

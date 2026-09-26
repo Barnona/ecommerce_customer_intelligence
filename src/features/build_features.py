@@ -55,10 +55,11 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def model_features(df: pd.DataFrame, target: str, extra_excluded=None) -> pd.DataFrame:
+    data = build_features(df)
     excluded = {"customer_id", target, *DERIVED_COLUMNS}
     if extra_excluded:
         excluded.update(extra_excluded)
-    return df.drop(columns=[c for c in excluded if c in df.columns], errors="ignore")
+    return data.drop(columns=[c for c in excluded if c in data.columns], errors="ignore")
 
 
 def get_spending_features(df: pd.DataFrame) -> pd.DataFrame:

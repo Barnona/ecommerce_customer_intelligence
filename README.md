@@ -1,6 +1,6 @@
 # E-Commerce Customer Intelligence
 
-AI/ML project for customer segmentation and predictive customer intelligence using the supplied 50,000-customer dataset.
+AI/ML project for customer segmentation and customer-intelligence modelling using the supplied 50,000-customer dataset.
 
 ## Models
 
@@ -45,7 +45,7 @@ Artifacts are saved under `models/`.
 ## Dashboard
 
 ```powershell
-streamlit run app/app.py
+python -m streamlit run app/app.py
 ```
 
 The dashboard shows predicted segments, spending, value category, behavioural risk, customer lookup, country filtering and scored-data export.
